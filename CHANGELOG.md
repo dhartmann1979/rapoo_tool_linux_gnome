@@ -1,5 +1,13 @@
 # Änderungen
 
+## 1.11.0
+
+- Neu: Royal Kludge RK-M75 mit ISO-Tasten (`258A:01AC`) am USB-Kabel. Lichtstudio und Spiele färben jede Taste einzeln
+- 17 Effekte der Tastatur mit Farbe, Helligkeit und Tempo, dazu Schlafzeit, Sperre der Super-Taste und Tausch von WASD und Pfeiltasten
+- Das letzte Bild aus dem Lichtstudio lässt sich in der Tastatur speichern und leuchtet dann auch ohne App
+- Auf Wunsch schickt die App Uhrzeit, Lautstärke und Auslastung an die Tastatur
+- Geprüft an einer nachgebauten Tastatur, an einer echten noch nicht
+
 ## 1.10.0
 
 - Firmware-Sammlung unter „Einstellungen“, „Updates“: 162 Dateien von Razer, Logitech, SteelSeries, CORSAIR und Wacom. Die App lädt sie auf Wunsch direkt beim Hersteller, prüft die SHA-256-Summe und hebt sie auf dem Rechner auf

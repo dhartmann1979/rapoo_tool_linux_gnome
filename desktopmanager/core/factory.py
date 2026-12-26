@@ -11,6 +11,7 @@ from . import (
     headsets,
     hidpp,
     hxsj,
+    kludge,
     lcd,
     nari,
     rapoo,
@@ -65,6 +66,8 @@ def create_worker(manager, node: HidNode, nodes: list[HidNode]) -> Worker | None
         return sharkoon.worker_for(manager, node)
     if (node.vid, node.pid) == (hxsj.VID, hxsj.PID):
         return hxsj.worker_for(manager, node)
+    if (node.vid, node.pid) == (kludge.VID, kludge.PID):
+        return kludge.worker_for(manager, node)
     if (node.vid, node.pid) in ratbag.MODELS:
         return _ratbag_worker(manager, node, nodes)
     if model := roccat.model_of(node.vid, node.pid):

@@ -53,6 +53,8 @@ ELSEWHERE = {
     "beyerdynamic": ("Updates kommen über die App von beyerdynamic auf dem Handy, per Bluetooth.",
                      "https://apps.apple.com/de/app/beyerdynamic/id6477286323"),
     "hxsj": ("HXSJ veröffentlicht keine Firmware, deren Herkunft sich prüfen lässt.", ""),
+    "royalkludge": ("Updates gibt es nur unter Windows mit dem Programm von Royal Kludge. Die Datei muss zur Kennung hinter dem Doppelpunkt passen, sonst kann die Tastatur unbrauchbar werden.",
+                    "https://en.rkgaming.com/firmware/"),
     "saiggi": ("Für die TM-025 gibt es keine Firmware-Datei, deren Herkunft sich prüfen lässt. Deshalb bietet die App keine an.", ""),
 }
 

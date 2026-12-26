@@ -14,7 +14,7 @@
 10. [ASUS](#asus)
 11. [ROCCAT, Turtle Beach und CORSAIR](#roccat-turtle-beach-und-corsair)
 12. [Headsets](#headsets)
-13. [Redragon, Sharkoon und HXSJ](#redragon-sharkoon-und-hxsj)
+13. [Redragon, Sharkoon, HXSJ und Royal Kludge](#redragon-sharkoon-hxsj-und-royal-kludge)
 14. [Notebook und Wacom](#notebook-und-wacom)
 15. [Lichtstudio](#lichtstudio)
 16. [Spiele](#spiele)
@@ -390,7 +390,7 @@ Eingebaut nach beschriebenen Protokollen und mit nachgebauten Headsets geprüft,
 - **Klinkenstecker:** Der Rechner kann ein solches Headset nicht erkennen. Wähle es unter „Einstellungen“, „Headset mit Klinkenstecker“ aus.
 - **Tastenbelegung, Geräuschunterdrückung und der Equalizer im Headset** gehen nur in der App von beyerdynamic auf dem Handy. Das Protokoll dafür ist nicht bekannt. Den Klang stellst du stattdessen [auf dem Rechner](#equalizer) ein.
 
-## Redragon, Sharkoon und HXSJ
+## Redragon, Sharkoon, HXSJ und Royal Kludge
 
 ### Redragon
 
@@ -420,6 +420,18 @@ DesktopManager liest alle Werte aus der Maus und prüft nach jeder Änderung, ob
 - **Tasten der Drakonia** stellt die App nicht um, weil das Makros in der Tastatur überschreiben würde.
 
 Diese Modelle sind nach der Beschreibung des Protokolls eingebaut und mit nachgebauten Geräten geprüft, noch nicht mit echten.
+
+### Royal Kludge RK-M75
+
+Das gilt für die Fassung mit ISO-Tasten und der USB-Kennung `258A:01AC`, am USB-Kabel. Über Funk und Bluetooth stellt die App nichts ein.
+
+- **Farbe je Taste:** im [Lichtstudio](#lichtstudio). Die Tastatur vergisst ein Bild nach etwa einer Sekunde, deshalb schickt die App es ständig nach. Danach zeigt die Tastatur wieder ihren eigenen Effekt.
+- **Effekte:** Farbe, Helligkeit und Tempo merkt sich die Tastatur für jeden Effekt einzeln.
+- **Gespeichertes Bild:** Male im Lichtstudio ein Bild und wähle dann diesen Effekt. Es bleibt in der Tastatur und leuchtet auch ohne App.
+- **Untere Buchstabenreihe:** Leuchtet in der Reihe Y bis Minus immer die Nachbartaste, nimm „Versetzt“. Royal Kludge nennt für diese Reihe zwei Zählungen.
+- **Display:** Auf Wunsch schickt die App alle zwei Sekunden Uhrzeit, Lautstärke und Auslastung. Was davon erscheint, bestimmt die Tastatur. Eigene Bilder und Texte nimmt ihr Display nicht an.
+
+Auch die RK-M75 ist bisher nur als nachgebautes Gerät geprüft.
 
 ## Notebook und Wacom
 
