@@ -104,6 +104,7 @@ Diese Geräte nennen ihre Funktionen selbst. Die App fragt sie ab und zeigt die 
 | **CORSAIR** | Headsets VOID, HS70, HS80 MAX und Virtuoso mit [HeadsetControl](docs/HANDBUCH.md#zusatzprogramme), Licht mit OpenRGB | Akku der kabellosen Mäuse und Tastaturen | Tasten und DPI |
 | **Redragon** | M612 Predator, M724, M808 Storm, M901 Perdition, M908 Impact, mit Akku M690 PRO, M910-KS und M719 RGB-PRO. Weitere Mäuse mit SinoWealth-Chip über ratbagd, Licht mit OpenRGB | Mäuse und Tastaturen, die sich mit Kennung oder Namen zu erkennen geben | Makros |
 | **Sharkoon** | Light² 200, Drakonia, Skiller Pro+, Skiller Mech SGK3. Mäuse mit SinoWealth-Chip über ratbagd, Licht mit OpenRGB | andere Modelle, die sich mit Kennung oder Namen zu erkennen geben | Makros |
+| **Royal Kludge** | RK-M75 mit ISO-Tasten (`258A:01AC`) am USB-Kabel: Farbe je Taste, Effekte, Uhrzeit und Lautstärke ans Display | andere Modelle, wenn sie sich mit ihrem Namen melden | Bilder auf dem Display, Tastenbelegung, Funk und Bluetooth |
 | **HXSJ** | X600. Mäuse mit SinoWealth-Chip, die ratbagd kennt, Licht mit OpenRGB | Mäuse und Tastaturen, die sich mit Kennung oder Namen zu erkennen geben | andere Modelle, für sie gibt es keine Beschreibung |
 
 Über Bluetooth lassen sich Logitech-Geräte und die Razer Basilisk V3 Pro einstellen. Bei Rapoo und den anderen Razer-Geräten zeigt die App dann den Akkustand, wenn das Gerät ihn an das System meldet.

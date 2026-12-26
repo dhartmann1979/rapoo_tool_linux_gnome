@@ -16,6 +16,11 @@ DesktopManager spricht über Linux `hidraw` direkt mit den Geräten. Diese Seite
 | [anyc/skiller-ctl](https://github.com/anyc/skiller-ctl) | GPL-3.0 | Sharkoon Skiller Pro+ (Stand `47960f7`) |
 | [thiagovespa/sgk3-rgb](https://github.com/thiagovespa/sgk3-rgb) | MIT | Sharkoon Skiller Mech SGK3 (Stand `9891698`) |
 | [F1tixx/x600-linux-config](https://github.com/F1tixx/x600-linux-config) | MIT | HXSJ X600, Speicherabbild für die Tests (Stand `0ddc201`) |
+| [Lightning-13/rk-m75](https://github.com/Lightning-13/rk-m75) | MIT | Bilder je Taste, an einer RK-M75 `258A:0163` geprüft |
+| [eatmyaspirin/rk_m75](https://github.com/eatmyaspirin/rk_m75) | MIT | Profil, Kennung und Versuche mit dem Display, an derselben Fassung geprüft |
+| [El-Hondo/rk-studio](https://github.com/El-Hondo/rk-studio), [Thre4dripper/KludgeSmith-MacApp](https://github.com/Thre4dripper/KludgeSmith-MacApp) | MIT | Aufbau des Profils, Effekte, Werte für das Display, an der RK S98 geprüft |
+| [jandre0815/rk-r98pro-tools](https://github.com/jandre0815/rk-r98pro-tools) | GPL-2.0, nur Fakten | Gespeicherte Farben und Verhalten bei schwarzen Bildern, an der RK R98 Pro geprüft |
+| Gerätedatei `Dev/01AC/KB.ini` von Royal Kludge, gelesen in [3StanTech/RK-Config](https://github.com/3StanTech/RK-Config) | keine, nur Fakten | Kennung, Tastenplan und Fähigkeiten der RK-M75 mit ISO-Tasten |
 | [Modzeleczek/RazerNariBatteryLevel](https://github.com/Modzeleczek/RazerNariBatteryLevel) | keine, nur Fakten | Akku der Razer Nari (Stand `0540d42`) |
 | [indina853/NariMeter](https://github.com/indina853/NariMeter) | MIT | Akku und Ladezustand der Nari (Stand `481977c`) |
 | [d22592/NariCTL](https://github.com/d22592/NariCTL) | GPL-3.0 | Licht und Vibration der Nari Ultimate (Stand `6a034ae`) |
@@ -273,6 +278,25 @@ Kabellose Mäuse und Tastaturen am Slipstream-Empfänger oder am Kabel, Interfac
 
 `04D9`, `0C45` und `1BCF` gehören den Chip-Herstellern. Dort zählen nur diese genauen Produkt-IDs.
 
+## Royal Kludge RK-M75
+
+`258A:01AC`, in der Modellliste von RK „RK-M75N ISO Return Keyboard“. Alles geht über Feature-Report `09` an Interface 1, 520 Byte: `09`, Befehl, Teil, Profil, `01 00`, Länge (zwei Byte, niedriges zuerst), Daten.
+
+| Befehl | Was | Gespeichert |
+| --- | --- | --- |
+| `82` | Kennung (6 Byte) und Firmware (Byte 8 und 9). Diese Fassung meldet `06 00 00 00 00 1E` | |
+| `84`, `04` | Profil mit 128 Byte lesen und schreiben, Ende `5A A5` | ja |
+| `86`, `06` | Farben je Taste lesen und schreiben: 126 Rotwerte, dann Grün, dann Blau | ja |
+| `08` | ein Bild: 126 mal Rot, Grün, Blau | nein, hält etwa eine Sekunde |
+| `0B` | Lautstärke, CPU, Speicher, Jahr (zwei Byte), Monat, Tag, Stunde, Minute, Sekunde, Wochentag (Sonntag ist 0), drei Nullen | nein |
+
+- **Profil:** 9 eigene Farben an, 10 Effekt, 15 Sperre der Super-Taste, 17 WASD und Pfeiltasten, 24 Schlafzeit in halben Minuten. Steht in Byte 5 eine 0, hat jeder Effekt ab 56 zwei eigene Bytes: Helligkeit (0 bis 20), dann Tempo und Farbe je in einem halben Byte. Steht dort eine 1, gelten 6, 7 und 8 für alle.
+- Die App schreibt nur, wenn die Kennung stimmt. Vor jeder Änderung liest sie das Profil, danach prüft sie es.
+- **Leuchten:** Spalte mal sechs plus Reihe. Für die Reihe über der Leertaste nennt die Gerätedatei zwei Zählungen: „<“ auf 76 und Y ab 10, oder „<“ auf 10 und Y ab 16. An der baugleich gezählten S98 mit ISO-Tasten gilt die erste.
+- **Display:** Die Gerätedatei sieht Befehl `0B` alle zwei Sekunden vor, aber keinen Bildschirm für Bilder (`ShowScreen` und `siScreen` fehlen, bei Modellen mit Bildern stehen sie da). An einer echten M75 `0163` blieben die Bildbefehle `0C` und `0D` ohne jede Wirkung.
+- **Firmware-Datei** (`.upf`, 247036 Byte): Kopf mit 128 Byte im Klartext (`5A A5 BLESINO`, Kennung, Version), danach verschlüsselt in Blöcken zu 8 Byte. Gleiche Blöcke ergeben gleichen Geheimtext, der Füllblock kommt 8407-mal vor. Der Updater schickt sie unverändert in Paketen zu 1024 Byte mit CRC-16 (YMODEM) über Report `06`, eine Entschlüsselung ist in ihm nicht zu finden. Demnach steckt der Schlüssel im Bootloader der Tastatur, und aus der Datei lässt sich nichts über die Befehle lernen. DesktopManager schreibt diese Firmware nicht.
+- Offen: alles an einer echten `01AC`, vor allem die Zählung der unteren Reihe, was das Display aus `0B` anzeigt, die Tastenbelegung (Befehl `03`), Akku, Funk und Bluetooth.
+
 ## Razer Nari
 
 Funk-Adapter `1532:051A` (Ultimate), `051C` (Nari) und `051E` (Essential), Feature-Report `FF` mit 64 Byte: `FF 0A 00`, `FD` lesen oder `FF` schreiben, `04`, Bereich, `F1`, Länge, Befehl, Daten.
@@ -312,6 +336,7 @@ Jede Geräteklasse nennt in `caps["leds"]` ihre LEDs mit Lage in Tastenbreiten u
 | SteelSeries-Mäuse | Farbbefehl aus rivalcfg ohne den Speicherbefehl danach | nein |
 | SteelSeries Apex | Feature-Report 0x3A, 0x40 oder 0x61 mit Taste und Farbe, 0x3B oder 0x41 gibt zurück | nein |
 | ASUS | Farbe je Zone ohne 0x50 0x03 | nein |
+| Royal Kludge RK-M75 | Feature-Report 0x09, Befehl 0x08, alle 0,25 Sekunden wiederholt | nein |
 
 Ändert man bei SteelSeries oder ASUS während des Lichtstudios etwas anderes, speichert das Gerät alles, was gerade gilt. Deshalb zeigt die App davor kurz das eigene Licht und danach wieder das Bild.
 
