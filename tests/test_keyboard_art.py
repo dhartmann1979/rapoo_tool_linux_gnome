@@ -14,7 +14,7 @@ from desktopmanager.core.keys import boards
 from desktopmanager.theme import THEMES
 
 QtCore, QtGui, QtQml, QtWidgets = qt.QtCore, qt.QtGui, qt.QtQml, qt.QtWidgets
-FORMS = ["g915", "g915-tkl", "full", "tkl", "75", "65", "60", "laptop"]
+FORMS = ["g915", "g915-tkl", "full", "tkl", "75", "m75", "65", "60", "laptop"]
 
 
 @pytest.fixture(scope="module")

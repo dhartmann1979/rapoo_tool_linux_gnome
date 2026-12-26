@@ -86,6 +86,7 @@ def build(form: str) -> tuple[float, float]:
         "round": s.skin("Rund", (0.006, 0.006, 0.007), 0.5, gloss=0.3),
         "dark": s.skin("Schacht", (0.002, 0.002, 0.003), 0.7),
         "roll": s.skin("Rolle", (0.09, 0.095, 0.105), 0.3, metal=1),
+        "glass": s.skin("Glas", (0.002, 0.002, 0.003), 0.12, gloss=0.8),
         "badge": s.skin("Feld", (0.010, 0.011, 0.013), 0.55),
     }
     if metal:  # gebürstetes, dunkel eloxiertes Aluminium
@@ -116,6 +117,16 @@ def build(form: str) -> tuple[float, float]:
                 return cx + a, -cy + b, h
             s.lathe("Rand", [(0, 0.004), (r, 0.004)], skins["dark"], place=put, turns=64, caps=False)
             s.lathe("Knopf", s.rounded([(0, 0), (r - 0.03, 0), (r - 0.04, 0.16), (r - 0.10, 0.19), (0, 0.175)], 0.03), skins["round"], place=put, turns=64)
+        elif part["kind"] == "knob":
+            r = part["w"] / 2
+
+            def put(a, b, h, cx=cx, cy=cy):
+                return cx + a, -cy + b, h
+            s.lathe("Rand", [(0, 0.004), (r, 0.004)], skins["dark"], place=put, turns=96, caps=False)
+            s.lathe("Knopf", s.rounded([(0, 0), (r - 0.05, 0), (r - 0.07, 0.52), (r - 0.12, 0.58), (0, 0.57)], 0.03), skins["roll"], place=put, turns=96)
+        elif part["kind"] == "screen":
+            w = part["w"] / 2
+            s.loft("Display", [[(cx + x, -cy + y, z) for x, y in s.slab(w * k, w * k, 0.10)] for k, z in ((1, 0.0), (1, 0.03), (0.97, 0.045))], skins["glass"], sharp=30)
         elif part["kind"] == "roller":
             w, h = part["w"], part["h"] + PAD
             top = -PAD

@@ -35,7 +35,7 @@ def test_unknown_names_still_get_a_drawing():
     assert art.of("razer", "keyboard", "Neu") in boards()
 
 
-@pytest.mark.parametrize("form", ["60", "65", "75", "tkl", "full", "laptop", "g915", "g915-tkl"])
+@pytest.mark.parametrize("form", ["60", "65", "75", "m75", "tkl", "full", "laptop", "g915", "g915-tkl"])
 def test_keys_do_not_overlap(form):
     keys = boards()[form]["keys"]
     assert len({k["zone"] for k in keys}) == len(keys)

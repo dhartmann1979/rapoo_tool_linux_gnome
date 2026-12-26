@@ -40,7 +40,7 @@ EFFECTS = [[0, "Aus"], [1, "Dauerlicht"], [2, "Atmen"], [3, "Regenbogen"], [4, "
            [7, "Wellenring"], [8, "Sternenfunkeln"], [9, "Leuchtspur"], [10, "Schlange"], [11, "Neonstrom"], [12, "Tastendruck"],
            [13, "Sinuswelle"], [14, "Seitenlauf"], [15, "Windmühle"], [16, "Wasserfall"], [17, "Aufblühen"], [PICTURE, "Gespeichertes Bild"]]
 COLOR_NAMES = [[0, "Rot"], [1, "Grün"], [2, "Blau"], [3, "Gelb"], [4, "Pink"], [5, "Türkis"], [6, "Weiß"], [7, "Bunt"]]
-FN = 0x65  # auf der Zeichnung gibt es keine Fn-Taste, sie bekommt die Nummer der Menütaste
+FN = 0x65  # hat keinen eigenen HID-Code und bekommt die Nummer der Menütaste
 
 # HID-Usage -> Leuchte, Spalte mal sechs plus Reihe
 KEYS = {
@@ -216,8 +216,7 @@ class RkM75(Panel):
     def leds(self) -> list:
         from .studio import key_leds  # erst hier, studio lädt die Effekte
 
-        places = {zone: (x, y) for zone, x, y in key_leds("75")}
-        places[zone_of(FN)] = (12.5, places[zone_of(0xE4)][1])  # neben der rechten Strg-Taste
+        places = {zone: (x, y) for zone, x, y in key_leds("m75")}
         return [[zone_of(usage), *places[zone_of(usage)]] for usage in KEYS]
 
     def _picture(self) -> bytes:

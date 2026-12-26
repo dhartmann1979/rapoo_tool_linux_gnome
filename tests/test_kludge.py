@@ -169,15 +169,15 @@ def test_stecker_gezogen():
 
 def test_in_der_app(start):  # noqa: F811
     assert brands.of(kludge.VID, kludge.PID, "SINO WEALTH Gaming KB") == "royalkludge"
-    assert art.of("royalkludge", "keyboard", kludge.NAME) == "75"
+    assert art.of("royalkludge", "keyboard", kludge.NAME) == "m75"
     port = demo.KludgeSim()
     manager, state, ready, send = start(*demo.kludge_nodes(port))
     found = ready(BOARD)
     assert found["name"] == "Royal Kludge RK-M75" and found["kind"] == "keyboard" and found["firmware"] == "50.06"
     leds = found["caps"]["leds"]
-    drawn = {key["zone"] for key in keys.boards()["75"]["keys"]}
+    drawn = {key["zone"] for key in keys.boards()["m75"]["keys"]}
     assert leds["kind"] == "keys" and len(leds["list"]) == 82
-    assert {led[0] for led in leds["list"]} - drawn == {keys.zone_of(kludge.FN)}
+    assert {led[0] for led in leds["list"]} == drawn  # jede gezeichnete Taste leuchtet und keine sonst
     assert len({tuple(led[1:]) for led in leds["list"]}) == 82
     assert send(BOARD, "effect", 2)["effect"] == 2
     manager.show_frame(BOARD, {keys.zone_of(0x04): (1, 2, 3)})

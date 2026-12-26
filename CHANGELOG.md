@@ -1,5 +1,9 @@
 # Änderungen
 
+## 1.13.0
+
+- Royal Kludge RK-M75: eigene Zeichnung mit der Anordnung der echten Tastatur, also F-Tasten in Gruppen, Fn-Taste, Drehknopf, Display und tiefer gesetzte Pfeiltasten. Vorher stand dort die allgemeine 75-%-Tastatur
+
 ## 1.12.0
 
 - Royal Kludge RK-M75: Akkustand und Laden am Funk-Empfänger (`258A:0148` und `258A:0150`), über Bluetooth, wenn die Tastatur ihn dem System meldet. Am USB-Kabel ist dafür kein Befehl bekannt

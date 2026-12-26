@@ -122,6 +122,21 @@ def _compact(form: str) -> list[tuple[int, str, float, float, float, float]]:
     return keys + [(0x4F, "→", 15.0, low, 1.0, 1.0)]
 
 
+def _m75() -> list[tuple[int, str, float, float, float, float]]:
+    """RK-M75 mit ISO-Tasten: F-Tasten in Gruppen, rechts eine Spalte mit Abstand, die Pfeiltasten eine Viertelbreite tiefer"""
+    moved = (0x4A, 0x4B, 0x4E, 0x4F, 0x50, 0x51, 0x52, 0xE6, 0xE4)
+    keys = [k for k in _compact("75") if k[3] > 0 and k[0] not in moved]
+    top = [(0x29, 0.0), *((0x3A + i, 1.25 + i + i // 4 * 0.25) for i in range(12)), (0x4C, 14.0)]
+    keys += [(u, KEYS[u][0], x, 0.0, 1.0, 1.0) for u, x in top]
+    keys += [(u, KEYS[u][0], 15.25, 1.25 + i, 1.0, 1.0) for i, u in enumerate((0x4A, 0x4B, 0x4E))]
+    keys += [(0xE6, "AltGr", 10.0, 5.25, 1.0, 1.0), (0x65, "Fn", 11.0, 5.25, 1.0, 1.0), (0xE4, "Strg", 12.0, 5.25, 1.0, 1.0)]
+    return keys + [(0x52, "↑", 14.25, 4.5, 1.0, 1.0), (0x50, "←", 13.25, 5.5, 1.0, 1.0), (0x51, "↓", 14.25, 5.5, 1.0, 1.0), (0x4F, "→", 15.25, 5.5, 1.0, 1.0)]
+
+
+# Drehknopf und Display der RK-M75
+M75_PARTS = [{"kind": kind, "label": "", "icon": "", "zone": 0, "x": x, "y": y, "w": w, "h": w} for kind, x, y, w in (("knob", 15.2, 0.0, 1.1), ("screen", 15.3, 4.3, 0.9))]
+
+
 def _g915_extras(tkl: bool) -> list[dict]:
     """Was die G915 außer Tasten hat: Logo, M-Tasten, runde Gummitasten und die Lautstärkerolle.
 
@@ -154,6 +169,7 @@ def boards() -> dict[str, dict]:
     return {
         "g915": board(layout(False), _g915_extras(False), 0.95), "g915-tkl": board(layout(True), _g915_extras(True), 0.95),
         "full": board(_plan() + _numpad()), "tkl": board(_plan()),
+        "m75": board(_m75(), M75_PARTS),
         **{form: board(_compact(form)) for form in ("75", "65", "60", "laptop")},
     }
 
