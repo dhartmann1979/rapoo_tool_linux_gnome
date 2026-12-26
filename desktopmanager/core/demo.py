@@ -995,6 +995,32 @@ class KludgeSim(SimPort):
         return [data for data in self.sent if data[1] == command]
 
 
+class KludgeRadioSim(SimPort):
+    """Der Funk-Empfänger einer RK-M75. ``form``: antwortet nur auf diese Fassung der Frage."""
+
+    def __init__(self, percent: int = 72, *, charging: bool = False, form: int = 1, identity: bytes = kludge.IDENTITY):
+        super().__init__()
+        self.percent, self.charging, self.form, self.identity = percent, charging, form, identity
+        self.asleep = False
+        self.sent: list[bytes] = []
+
+    @staticmethod
+    def frame(*data: int) -> bytes:
+        body = bytes((0x13, *data)).ljust(19, b"\0")
+        return body + bytes((sum(body) & 0xFF,))
+
+    def write(self, data: bytes) -> None:
+        assert len(data) == 20 and data == self.frame(*data[1:19])
+        self.sent.append(data)
+        self.inbox.append(self.frame(0x0A, 1, 0, 9, 9))  # fremde Meldung dazwischen
+        if self.asleep:
+            return
+        if data[1] == 0x05:
+            self.inbox.append(self.frame(0x85, 1, 0, 6, *self.identity))
+        elif data[1] == 0x4A and data[2] == self.form:
+            self.inbox.append(self.frame(0xCA, 1, 0, 2, self.percent, 0x10 if self.charging else 1))
+
+
 class SimLight(SimPort):
     def __init__(self) -> None:
         super().__init__()
@@ -1466,6 +1492,12 @@ def kludge_nodes(port: KludgeSim, path: str = "/dev/demo18") -> list[SimNode]:
     return [SimNode(path, 3, kludge.VID, kludge.PID, name, f"{path}/input0", collections=(Collection(1, 6, frozenset({0}), frozenset({0})),), port=SimPort()),
             SimNode(path + "b", 3, kludge.VID, kludge.PID, name, f"{path}/input1",
                     collections=(Collection(1, 6, frozenset({1})), Collection(0xFF02, 1, features=frozenset({kludge.REPORT}))), port=port)]
+
+
+def kludge_radio_nodes(port: KludgeRadioSim, pid: int = 0x0148, path: str = "/dev/demo19") -> list[SimNode]:
+    return [SimNode(path, 3, kludge.VID, pid, "SINO WEALTH Gaming KB", f"{path}/input0", collections=(Collection(1, 6, frozenset({0}), frozenset({0})),), port=SimPort()),
+            SimNode(path + "b", 3, kludge.VID, pid, "SINO WEALTH Gaming KB", f"{path}/input1",
+                    collections=(Collection(0xFF02, 2, frozenset({0x13}), frozenset({0x13})),), port=port)]
 
 
 def corsair_node(port: CorsairSim, pid: int, path: str = "/dev/demo11") -> SimNode:

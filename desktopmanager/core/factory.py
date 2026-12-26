@@ -68,6 +68,8 @@ def create_worker(manager, node: HidNode, nodes: list[HidNode]) -> Worker | None
         return hxsj.worker_for(manager, node)
     if (node.vid, node.pid) == (kludge.VID, kludge.PID):
         return kludge.worker_for(manager, node)
+    if node.vid == kludge.VID and node.pid in kludge.RADIO_PIDS:
+        return kludge.radio_for(manager, node)
     if (node.vid, node.pid) in ratbag.MODELS:
         return _ratbag_worker(manager, node, nodes)
     if model := roccat.model_of(node.vid, node.pid):

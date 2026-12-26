@@ -1,5 +1,11 @@
 # Änderungen
 
+## 1.12.0
+
+- Royal Kludge RK-M75: Akkustand und Laden am Funk-Empfänger (`258A:0148` und `258A:0150`), über Bluetooth, wenn die Tastatur ihn dem System meldet. Am USB-Kabel ist dafür kein Befehl bekannt
+- Schläft die Tastatur, fragt die App nur noch alle fünf Minuten, damit sie nicht aufwacht
+- Geprüft an einem nachgebauten Empfänger, an einem echten noch nicht
+
 ## 1.11.0
 
 - Neu: Royal Kludge RK-M75 mit ISO-Tasten (`258A:01AC`) am USB-Kabel. Lichtstudio und Spiele färben jede Taste einzeln

@@ -21,6 +21,7 @@ DesktopManager spricht über Linux `hidraw` direkt mit den Geräten. Diese Seite
 | [El-Hondo/rk-studio](https://github.com/El-Hondo/rk-studio), [Thre4dripper/KludgeSmith-MacApp](https://github.com/Thre4dripper/KludgeSmith-MacApp) | MIT | Aufbau des Profils, Effekte, Werte für das Display, an der RK S98 geprüft |
 | [jandre0815/rk-r98pro-tools](https://github.com/jandre0815/rk-r98pro-tools) | GPL-2.0, nur Fakten | Gespeicherte Farben und Verhalten bei schwarzen Bildern, an der RK R98 Pro geprüft |
 | Gerätedatei `Dev/01AC/KB.ini` von Royal Kludge, gelesen in [3StanTech/RK-Config](https://github.com/3StanTech/RK-Config) | keine, nur Fakten | Kennung, Tastenplan und Fähigkeiten der RK-M75 mit ISO-Tasten |
+| [krisgfx9/Wireless-Device-Battery-Monitor](https://github.com/krisgfx9/Wireless-Device-Battery-Monitor), [battery-hub/battery-hub](https://github.com/battery-hub/battery-hub) | GPL-3.0, MIT | Akkufrage an Funk-Empfänger mit Report `13`, an anderen Marken geprüft, bei Royal Kludge noch nicht |
 | [Modzeleczek/RazerNariBatteryLevel](https://github.com/Modzeleczek/RazerNariBatteryLevel) | keine, nur Fakten | Akku der Razer Nari (Stand `0540d42`) |
 | [indina853/NariMeter](https://github.com/indina853/NariMeter) | MIT | Akku und Ladezustand der Nari (Stand `481977c`) |
 | [d22592/NariCTL](https://github.com/d22592/NariCTL) | GPL-3.0 | Licht und Vibration der Nari Ultimate (Stand `6a034ae`) |
@@ -294,9 +295,10 @@ Kabellose Mäuse und Tastaturen am Slipstream-Empfänger oder am Kabel, Interfac
 - Die App schreibt nur, wenn die Kennung stimmt. Vor jeder Änderung liest sie das Profil, danach prüft sie es.
 - **Leuchten:** Spalte mal sechs plus Reihe. Für die Reihe über der Leertaste nennt die Gerätedatei zwei Zählungen: „<“ auf 76 und Y ab 10, oder „<“ auf 10 und Y ab 16. An der baugleich gezählten S98 mit ISO-Tasten gilt die erste.
 - **Display:** Die Gerätedatei sieht Befehl `0B` alle zwei Sekunden vor, aber keinen Bildschirm für Bilder (`ShowScreen` und `siScreen` fehlen, bei Modellen mit Bildern stehen sie da). An einer echten M75 `0163` blieben die Bildbefehle `0C` und `0D` ohne jede Wirkung.
+- **Akku am Funk-Empfänger** (`258A:0148`, `258A:0150`): Report `13` mit 20 Byte, das letzte ist die Summe der anderen. `13 4A 01` oder `13 4A 00` fragt, die Antwort ist `13 CA 01 00 02`, Prozent, Zustand (oberes Halbbyte: lädt). Von selbst kommt `13 0A 01 00 04 05`, Prozent, Zustand. `13 05 01` nennt die Kennung ab Byte 5. Nach drei Fragen ohne Antwort wartet die App fünf Minuten oder bis zur nächsten Meldung.
 - **Firmware-Datei** (`.upf`, 247036 Byte): Kopf mit 128 Byte im Klartext (`5A A5 BLESINO`, Kennung, Version), danach verschlüsselt in Blöcken zu 8 Byte. Gleiche Blöcke ergeben gleichen Geheimtext, der Füllblock kommt 8407-mal vor. Der Updater schickt sie unverändert in Paketen zu 1024 Byte mit CRC-16 (YMODEM) über Report `06`, eine Entschlüsselung ist in ihm nicht zu finden. Demnach steckt der Schlüssel im Bootloader der Tastatur, und aus der Datei lässt sich nichts über die Befehle lernen. DesktopManager schreibt diese Firmware nicht.
 - An einer echten `01AC` zeigt das Display aus `0B` nur die Lautstärke, weder Uhrzeit noch Auslastung. Die App schickt für CPU und Speicher deshalb 0.
-- Offen: die Zählung der unteren Reihe, die gespeicherten Farben und das Profil an einer echten `01AC`, die Tastenbelegung (Befehl `03`), Akku, Funk und Bluetooth.
+- Offen: die Zählung der unteren Reihe, die gespeicherten Farben und das Profil an einer echten `01AC`, die Akkufrage an einem echten Empfänger, ein Akkustand am Kabel, die Tastenbelegung (Befehl `03`), Licht über Funk.
 
 ## Razer Nari
 

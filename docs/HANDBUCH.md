@@ -423,15 +423,16 @@ Diese Modelle sind nach der Beschreibung des Protokolls eingebaut und mit nachge
 
 ### Royal Kludge RK-M75
 
-Das gilt für die Fassung mit ISO-Tasten und der USB-Kennung `258A:01AC`, am USB-Kabel. Über Funk und Bluetooth stellt die App nichts ein.
+Das gilt für die Fassung mit ISO-Tasten und der USB-Kennung `258A:01AC`, am USB-Kabel. Über Funk und Bluetooth stellt die App nichts ein, zeigt aber den Akku.
 
 - **Farbe je Taste:** im [Lichtstudio](#lichtstudio). Die Tastatur vergisst ein Bild nach etwa einer Sekunde, deshalb schickt die App es ständig nach. Danach zeigt die Tastatur wieder ihren eigenen Effekt.
 - **Effekte:** Farbe, Helligkeit und Tempo merkt sich die Tastatur für jeden Effekt einzeln.
 - **Gespeichertes Bild:** Male im Lichtstudio ein Bild und wähle dann diesen Effekt. Es bleibt in der Tastatur und leuchtet auch ohne App.
 - **Untere Buchstabenreihe:** Leuchtet in der Reihe Y bis Minus immer die Nachbartaste, nimm „Versetzt“. Royal Kludge nennt für diese Reihe zwei Zählungen.
 - **Display:** Auf Wunsch zeigt es die Lautstärke des Rechners, die App schickt sie alle zwei Sekunden. Uhrzeit, Auslastung, eigene Bilder und Texte zeigt es nicht.
+- **Akku:** erscheint am Funk-Empfänger als eigenes Gerät. Am USB-Kabel verrät die Tastatur ihn nicht. Schläft sie, kann es bis zu fünf Minuten dauern, bis der Stand wieder kommt. Über Bluetooth zeigt die App ihn, wenn die Tastatur ihn dem System meldet.
 
-An einer echten RK-M75 leuchten die Tasten und das Display zeigt die Lautstärke. Die übrigen Einstellungen sind bisher nur mit einem nachgebauten Gerät geprüft.
+Der Akkustand am Funk-Empfänger ist noch nicht an einem echten geprüft. An einer echten RK-M75 leuchten die Tasten und das Display zeigt die Lautstärke. Die übrigen Einstellungen sind bisher nur mit einem nachgebauten Gerät geprüft.
 
 ## Notebook und Wacom
 

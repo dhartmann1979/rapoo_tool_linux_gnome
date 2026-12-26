@@ -2,7 +2,7 @@
 
 Alles läuft über Feature-Report 9 mit 520 Byte: Befehl, Teil, Profil, Pakete, Paketnummer, Länge, Daten. Befehle ab
 ``80`` lesen. Das Protokoll stammt von Schwestermodellen, der Tastenplan aus der Gerätedatei von RK für genau diese PID.
-Quellen und offene Punkte stehen in docs/PROTOKOLLE.md. Firmware schreibt dieses Modul nicht.
+Quellen und offene Punkte stehen in docs/PROTOKOLLE.md. Firmware schreibt dieses Modul nicht. Am Funk-Empfänger liest es nur den Akku.
 """
 
 from __future__ import annotations
@@ -16,8 +16,9 @@ from datetime import datetime
 
 from .controls import Control
 from .hid import HidError, HidNode
+from .hidpp import Battery
 from .keys import zone_of
-from .panel import Panel, PanelWorker
+from .panel import Asleep, Panel, PanelWorker
 from .workers import PanelError
 
 VID, PID = 0x258A, 0x01AC
@@ -274,3 +275,96 @@ def worker_for(manager, node: HidNode) -> PanelWorker | None:
     if not node.has(feature=REPORT):
         return None
     return PanelWorker(manager, node, RkM75, device_id="royalkludge-rk-m75", vendor="royalkludge", kind="keyboard", name=NAME, link="cable")
+
+
+# ---- Funk-Empfänger: nur Akku ----
+
+RADIO_PIDS = (0x0148, 0x0150)  # beide Kennungen haben Besitzer einer RK-M75 gemeldet, 0150 steckt auch in anderen Modellen
+RADIO, RADIO_SIZE = 0x13, 20
+RADIO_ID, RADIO_PUSH, RADIO_BATTERY = 0x05, 0x0A, 0x4A
+RADIO_NOTE = "Am Funk-Empfänger zeigt DesktopManager nur den Akkustand. Einstellen lässt sich die Tastatur am USB-Kabel."
+
+
+def radio_frame(command: int, argument: int = 1) -> bytes:
+    data = bytes((RADIO, command, argument)).ljust(RADIO_SIZE - 1, b"\0")
+    return data + bytes((sum(data) & 0xFF,))
+
+
+def radio_battery(data: bytes) -> Battery | None:
+    """Akku aus der Antwort auf 4A oder aus einer Meldung, die der Empfänger von selbst schickt"""
+    if data[1] & 0x7F == RADIO_BATTERY and data[2:5] == b"\1\0\2":
+        level, flags = data[5:7]
+    elif data[1] == RADIO_PUSH and data[4:6] == b"\4\5":
+        level, flags = data[6:8]
+    else:
+        return None
+    return Battery(level, bool(flags & 0xF0), full=level == 100) if 1 <= level <= 100 else None
+
+
+class RkRadio(Panel):
+    """Fragt die Tastatur über ihren Empfänger nach dem Akku. Eingestellt wird hier nichts."""
+
+    note = RADIO_NOTE
+    PATIENCE = 1.3
+    TRIES, REST = 3, 300  # nach so vielen Fragen ohne Antwort so lange still sein, weil jede Frage die Tastatur wecken kann
+
+    def __init__(self, port, memory: dict):
+        super().__init__(port, memory)
+        self.misses, self.quiet_until = 0, -math.inf
+
+    @property
+    def source(self):
+        return self.port
+
+    @staticmethod
+    def _valid(data: bytes | None) -> bool:
+        return bool(data) and len(data) >= RADIO_SIZE and data[0] == RADIO and sum(data[: RADIO_SIZE - 1]) & 0xFF == data[RADIO_SIZE - 1]
+
+    def _ask(self, command: int, argument: int = 1) -> bytes | None:
+        question = radio_frame(command, argument)
+        self.port.write(question)
+        end = time.monotonic() + self.PATIENCE
+        while (left := end - time.monotonic()) > 0:
+            data = self.port.read(left)
+            if self._valid(data) and data[1] & 0x7F == command and data[:RADIO_SIZE] != question:
+                return data
+        return None
+
+    def start(self) -> None:
+        self.battery()
+        answer = self._ask(RADIO_ID)
+        if answer and answer[5:11] == IDENTITY:
+            self.title = NAME
+
+    def battery(self) -> Battery:
+        if time.monotonic() < self.quiet_until:
+            raise Asleep()
+        for argument in (1, 0):  # manche Fassungen antworten nur auf eine der beiden Formen
+            answer = self._ask(RADIO_BATTERY, argument)
+            if answer and (found := radio_battery(answer)):
+                self.misses = 0
+                return found
+        self.misses += 1
+        if self.misses >= self.TRIES:
+            self.quiet_until = time.monotonic() + self.REST
+        raise Asleep()
+
+    def poll(self, timeout: float = 0.1) -> dict:
+        changes = {}
+        time.sleep(timeout)
+        while data := self.port.read(0):
+            if not self._valid(data) or data[1] != RADIO_PUSH:
+                continue
+            self.misses, self.quiet_until = 0, -math.inf  # die Tastatur ist wach oder gerade gegangen
+            if found := radio_battery(data):
+                changes = {"battery": found}
+            elif data[4:7] == b"\4\2\0":
+                changes = {"online": False}
+        return changes
+
+
+def radio_for(manager, node: HidNode) -> PanelWorker | None:
+    if not node.has(page=0xFF02, input=RADIO, output=RADIO):
+        return None
+    return PanelWorker(manager, node, RkRadio, device_id="royalkludge-funk", vendor="royalkludge", kind="keyboard",
+                       name="Royal Kludge Tastatur", link="radio")

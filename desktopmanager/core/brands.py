@@ -29,7 +29,7 @@ BRANDS = {brand.key: brand for brand in (
     Brand("sharkoon", "Sharkoon", (0x1EA7, 0x2EA8), lettering="SHARKOON", words=r"sharkoon"),
     Brand("redragon", "Redragon", lettering="REDRAGON", words=r"redragon"),
     Brand("hxsj", "HXSJ", lettering="HXSJ", words=r"hxsj"),
-    Brand("royalkludge", "Royal Kludge", words=r"royal ?kludge"),
+    Brand("royalkludge", "Royal Kludge", words=r"royal ?kludge|\brk-?[a-z]{0,2}\d{2,3}"),
     Brand("beyerdynamic", "beyerdynamic", (0x2E50,),
           words=r"beyer ?dynamic|\bmmx ?\d{3}|\baventho|\bamiron|\bxelento|\b(blue|free|soul|verio)[ _](byrd|\d{3})|\blagoon"),
     # 04F3 gehört dem Chip-Hersteller Elan. Er steckt auch in Touchpads, deshalb zählen nur diese drei Empfänger.
@@ -40,6 +40,7 @@ CHIPS = (0x258A, 0x04D9, 0x25A7, 0x3554, 0x248A, 0x320F, 0x3151)
 # Geräte bekannter Marken mit fremder Kennung. Hinter diesen Kennungen stecken auch Webcams und anderes.
 PRODUCTS = {(0x1BCF, 0x08A0): "hxsj", (0x0C45, 0x8513): "sharkoon", (0x04D9, 0xA067): "sharkoon", (0x04D9, 0xA096): "sharkoon",
             (0x258A, 0x01AC): "royalkludge",  # RK-M75 mit ISO-Tasten, meldet sich als „SINO WEALTH Gaming KB“
+            (0x258A, 0x0148): "royalkludge", (0x258A, 0x0150): "royalkludge",  # Funk-Empfänger
             (0x068E, 0x00AC): "razer"}  # Basilisk V3 Pro über Bluetooth; die Kennung teilt sich Razer mit einem Joystick-Hersteller
 BY_VID = {vid: brand for brand in BRANDS.values() for vid in brand.vids}
 VIDS = (*BY_VID, *CHIPS)

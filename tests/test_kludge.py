@@ -198,3 +198,52 @@ def test_falsche_tastatur_in_der_app(start):  # noqa: F811
     _, state, _, _ = start(*demo.kludge_nodes(port))
     found = wait(lambda: (s := state(BOARD)) and s["error"] and s)
     assert not found["configurable"] and "RK-M75" in found["error"]
+
+
+# ---- Funk-Empfänger ----
+
+def test_akkufrage_wie_im_programm_von_rk():
+    assert kludge.radio_frame(0x4A) == bytes.fromhex("134a01" + "00" * 16 + "5e")
+    frame = demo.KludgeRadioSim.frame
+    assert kludge.radio_battery(frame(0xCA, 1, 0, 2, 64, 1)) == kludge.Battery(64, False)
+    assert kludge.radio_battery(frame(0x4A, 1, 0, 2, 64, 0x10)).charging
+    assert kludge.radio_battery(bytes.fromhex("130a010004055e") + bytes(12) + b"\x85").percent == 94  # Mitschnitt aus Battery Hub
+    for wrong in (frame(0xCA, 1, 0, 2, 0, 1), frame(0xCA, 1, 0, 2, 101, 1), frame(0x0A, 1, 0, 4, 2, 0), frame(0x88, 1, 0, 2, 50)):
+        assert kludge.radio_battery(wrong) is None
+
+
+def test_schlafende_tastatur_wird_in_ruhe_gelassen(monkeypatch):
+    monkeypatch.setattr(kludge.RkRadio, "PATIENCE", 0.02)
+    port = demo.KludgeRadioSim(form=0)
+    panel = kludge.RkRadio(port, {})
+    panel.start()
+    assert panel.title == kludge.NAME and panel.battery().percent == 72
+    port.asleep, port.sent = True, []
+    for _ in range(10):
+        with pytest.raises(PanelError):
+            panel.battery()
+    assert len(port.sent) == 6  # dreimal gefragt, dann Ruhe
+    port.asleep = False
+    port.inbox.append(port.frame(0x0A, 1, 0, 4, 5, 55, 0x10))
+    assert panel.poll(0)["battery"] == kludge.Battery(55, True)
+    assert panel.battery().percent == 72
+    port.inbox.append(port.frame(0x0A, 1, 0, 4, 2, 0))
+    assert panel.poll(0) == {"online": False}
+    port.inbox.append(b"\x13" + bytes(18) + b"\x99")  # falsche Prüfsumme
+    assert panel.poll(0) == {}
+
+
+@pytest.mark.parametrize("pid, identity, name", [(0x0148, kludge.IDENTITY, kludge.NAME), (0x0150, bytes((6, 0, 0, 0, 0, 0x2C)), "Royal Kludge Tastatur")])
+def test_akku_in_der_app(start, pid, identity, name):  # noqa: F811
+    port = demo.KludgeRadioSim(identity=identity)
+    _, state, _, _ = start(*demo.kludge_radio_nodes(port, pid))
+    found = wait(lambda: (s := state("royalkludge-funk")) and s["online"] and s["battery"] and s)
+    assert found["name"] == name and found["battery"]["percent"] == 72 and found["link"] == "radio" and not found["configurable"]
+    port.inbox.append(port.frame(0x0A, 1, 0, 4, 5, 71, 0))
+    wait(lambda: state("royalkludge-funk")["battery"]["percent"] == 71)
+    assert {data[1] for data in port.sent} == {0x05, 0x4A}
+
+
+def test_namen_ueber_bluetooth():
+    assert brands.named("RK-M75 BT5.0") == brands.named("RK61") == "royalkludge"
+    assert not brands.named("Workstation 75") and brands.named("ROG Strix") == "asus"
