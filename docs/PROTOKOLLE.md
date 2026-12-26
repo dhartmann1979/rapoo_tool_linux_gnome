@@ -295,7 +295,8 @@ Kabellose Mäuse und Tastaturen am Slipstream-Empfänger oder am Kabel, Interfac
 - **Leuchten:** Spalte mal sechs plus Reihe. Für die Reihe über der Leertaste nennt die Gerätedatei zwei Zählungen: „<“ auf 76 und Y ab 10, oder „<“ auf 10 und Y ab 16. An der baugleich gezählten S98 mit ISO-Tasten gilt die erste.
 - **Display:** Die Gerätedatei sieht Befehl `0B` alle zwei Sekunden vor, aber keinen Bildschirm für Bilder (`ShowScreen` und `siScreen` fehlen, bei Modellen mit Bildern stehen sie da). An einer echten M75 `0163` blieben die Bildbefehle `0C` und `0D` ohne jede Wirkung.
 - **Firmware-Datei** (`.upf`, 247036 Byte): Kopf mit 128 Byte im Klartext (`5A A5 BLESINO`, Kennung, Version), danach verschlüsselt in Blöcken zu 8 Byte. Gleiche Blöcke ergeben gleichen Geheimtext, der Füllblock kommt 8407-mal vor. Der Updater schickt sie unverändert in Paketen zu 1024 Byte mit CRC-16 (YMODEM) über Report `06`, eine Entschlüsselung ist in ihm nicht zu finden. Demnach steckt der Schlüssel im Bootloader der Tastatur, und aus der Datei lässt sich nichts über die Befehle lernen. DesktopManager schreibt diese Firmware nicht.
-- Offen: alles an einer echten `01AC`, vor allem die Zählung der unteren Reihe, was das Display aus `0B` anzeigt, die Tastenbelegung (Befehl `03`), Akku, Funk und Bluetooth.
+- An einer echten `01AC` zeigt das Display aus `0B` nur die Lautstärke, weder Uhrzeit noch Auslastung. Die App schickt für CPU und Speicher deshalb 0.
+- Offen: die Zählung der unteren Reihe, die gespeicherten Farben und das Profil an einer echten `01AC`, die Tastenbelegung (Befehl `03`), Akku, Funk und Bluetooth.
 
 ## Razer Nari
 
@@ -466,6 +467,10 @@ Ein Weg, G915, LIGHTSPEED-Empfänger, VT0 Pro 4K oder MMX 100 unter Linux sicher
 - Firmware, Akkustand, Laden, DPI-Stufen, Abtastrate, Schlafzeit, Mausrad und Helligkeit je LED lassen sich lesen. Einstellungen wurden dabei nicht geschrieben.
 - Über Bluetooth (`068e:00ac`) lassen sich Firmware, Akku, Laden, DPI-Stufen, Schlafzeit und Helligkeit lesen. Geschrieben wurde dabei nichts.
 - Der Funk-Empfänger ist noch nicht geprüft.
+
+**Royal Kludge RK-M75, `258a:01ac`, am USB-Kabel (26.12.2026), nach Angabe des Besitzers:**
+
+- Die LEDs lassen sich steuern, das Display zeigt die Lautstärke des Rechners. Einzelne Einstellungen sind noch nicht durchgegangen.
 
 **ThinkPad P14s Gen 2i mit GNOME 51 (25.12.2026), nur gelesen:**
 

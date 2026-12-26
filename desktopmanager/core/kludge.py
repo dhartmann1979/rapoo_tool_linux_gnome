@@ -1,4 +1,4 @@
-"""Royal Kludge RK-M75 mit ISO-Tasten (258A:01AC) am USB-Kabel: Licht je Taste, Effekte und Werte für das Display.
+"""Royal Kludge RK-M75 mit ISO-Tasten (258A:01AC) am USB-Kabel: Licht je Taste, Effekte und Lautstärke auf dem Display.
 
 Alles läuft über Feature-Report 9 mit 520 Byte: Befehl, Teil, Profil, Pakete, Paketnummer, Länge, Daten. Befehle ab
 ``80`` lesen. Das Protokoll stammt von Schwestermodellen, der Tastenplan aus der Gerätedatei von RK für genau diese PID.
@@ -18,7 +18,6 @@ from .controls import Control
 from .hid import HidError, HidNode
 from .keys import zone_of
 from .panel import Panel, PanelWorker
-from .usage import System
 from .workers import PanelError
 
 VID, PID = 0x258A, 0x01AC
@@ -64,9 +63,9 @@ def packet(command: int, data: bytes = b"", *, part: int = 0, length: int | None
     return (bytes((REPORT, command, part, 0, 1, 0)) + size.to_bytes(2, "little") + data).ljust(SIZE, b"\0")
 
 
-def status(volume: int, cpu: int, memory: int, now: datetime) -> bytes:
-    """Werte für das Display. Der Sonntag ist Tag 0."""
-    return packet(STATUS, bytes((volume, cpu, memory)) + now.year.to_bytes(2, "little")
+def status(volume: int, now: datetime) -> bytes:
+    """Lautstärke und Uhrzeit, der Sonntag ist Tag 0. Die zwei Nullen sind Plätze für CPU und Speicher. Die M75 zeigt nur die Lautstärke."""
+    return packet(STATUS, bytes((volume, 0, 0)) + now.year.to_bytes(2, "little")
                   + bytes((now.month, now.day, now.hour, now.minute, now.second, now.isoweekday() % 7, 0, 0, 0)))
 
 
@@ -86,7 +85,6 @@ class RkM75(Panel):
     def __init__(self, port, memory: dict, *, sleep: Callable[[float], None] = time.sleep, loudness: Callable[[], int] = volume):
         super().__init__(port, memory)
         self._sleep, self._loudness = sleep, loudness
-        self.system = System()
         self.profile = b""
         self.version = ""
         self.colors: dict[int, bytes] = {}  # je Zone
@@ -204,8 +202,8 @@ class RkM75(Panel):
             Control("speed", "range", light, "Tempo", lambda: min(4, self._light()[1]) + 1, lambda v: self._set_light(1, v - 1), min=1, max=5),
             Control("row", "choice", light, "Untere Buchstabenreihe", **self._remember("row", 0), options=[[0, "Normal"], [1, "Versetzt"]],
                     hint="Leuchtet im Lichtstudio in der Reihe Y bis Minus die Nachbartaste, nimm „Versetzt“."),
-            Control("status", "switch", "Display", "Uhrzeit, Lautstärke und Auslastung senden", **self._remember("status", False),
-                    hint="Was davon erscheint, bestimmt die Tastatur."),
+            Control("status", "switch", "Display", "Lautstärke anzeigen", **self._remember("status", False),
+                    hint="Zeigt die Lautstärke des Rechners auf dem Display der Tastatur."),
             Control("win_lock", "switch", "Tastatur", "Super-Taste sperren", **self._byte(WIN_LOCK)),
             Control("arrows", "switch", "Tastatur", "WASD und Pfeiltasten tauschen", **self._byte(ARROWS)),
             Control("sleep", "range", "Tastatur", "Schlafen nach", lambda: self.profile[SLEEP] // 2, lambda v: self._change(lambda: {SLEEP: 2 * v}),
@@ -262,7 +260,7 @@ class RkM75(Panel):
             self._show()
         if self.memory.get("status") and time.monotonic() >= self.status_at + STATUS_EVERY:
             self.status_at = time.monotonic()
-            self._call(self.port.set_feature, status(self._loudness(), *self.system.read(), datetime.now()))
+            self._call(self.port.set_feature, status(self._loudness(), datetime.now()))
         if self.watched and time.monotonic() >= self.look_at + LOOK_EVERY:  # Effekte wechseln auch mit Fn
             self.look_at = time.monotonic()
             before = self.profile

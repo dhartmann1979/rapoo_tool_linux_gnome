@@ -429,9 +429,9 @@ Das gilt für die Fassung mit ISO-Tasten und der USB-Kennung `258A:01AC`, am USB
 - **Effekte:** Farbe, Helligkeit und Tempo merkt sich die Tastatur für jeden Effekt einzeln.
 - **Gespeichertes Bild:** Male im Lichtstudio ein Bild und wähle dann diesen Effekt. Es bleibt in der Tastatur und leuchtet auch ohne App.
 - **Untere Buchstabenreihe:** Leuchtet in der Reihe Y bis Minus immer die Nachbartaste, nimm „Versetzt“. Royal Kludge nennt für diese Reihe zwei Zählungen.
-- **Display:** Auf Wunsch schickt die App alle zwei Sekunden Uhrzeit, Lautstärke und Auslastung. Was davon erscheint, bestimmt die Tastatur. Eigene Bilder und Texte nimmt ihr Display nicht an.
+- **Display:** Auf Wunsch zeigt es die Lautstärke des Rechners, die App schickt sie alle zwei Sekunden. Uhrzeit, Auslastung, eigene Bilder und Texte zeigt es nicht.
 
-Auch die RK-M75 ist bisher nur als nachgebautes Gerät geprüft.
+An einer echten RK-M75 leuchten die Tasten und das Display zeigt die Lautstärke. Die übrigen Einstellungen sind bisher nur mit einem nachgebauten Gerät geprüft.
 
 ## Notebook und Wacom
 

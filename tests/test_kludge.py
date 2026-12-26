@@ -131,9 +131,9 @@ def test_bild_in_der_tastatur_speichern():
 
 
 def test_werte_fuer_das_display(monkeypatch):
-    data = kludge.status(42, 7, 55, datetime(2026, 12, 27, 21, 5, 9))  # ein Sonntag
+    data = kludge.status(42, datetime(2026, 12, 27, 21, 5, 9))  # ein Sonntag
     assert data[:8] == bytes.fromhex("090b000001000e00")
-    assert data[8:22] == bytes((42, 7, 55, 0xEA, 7, 12, 27, 21, 5, 9, 0, 0, 0, 0)) and len(data) == 520
+    assert data[8:22] == bytes((42, 0, 0, 0xEA, 7, 12, 27, 21, 5, 9, 0, 0, 0, 0)) and len(data) == 520
     panel, port = opened()
     panel.watched = False
     panel.poll(0)
