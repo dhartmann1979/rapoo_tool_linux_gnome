@@ -1,0 +1,278 @@
+"""Royal Kludge RK-M75 mit ISO-Tasten (258A:01AC) am USB-Kabel: Licht je Taste, Effekte und Werte für das Display.
+
+Alles läuft über Feature-Report 9 mit 520 Byte: Befehl, Teil, Profil, Pakete, Paketnummer, Länge, Daten. Befehle ab
+``80`` lesen. Das Protokoll stammt von Schwestermodellen, der Tastenplan aus der Gerätedatei von RK für genau diese PID.
+Quellen und offene Punkte stehen in docs/PROTOKOLLE.md. Firmware schreibt dieses Modul nicht.
+"""
+
+from __future__ import annotations
+
+import errno
+import math
+import subprocess
+import time
+from collections.abc import Callable
+from datetime import datetime
+
+from .controls import Control
+from .hid import HidError, HidNode
+from .keys import zone_of
+from .panel import Panel, PanelWorker
+from .usage import System
+from .workers import PanelError
+
+VID, PID = 0x258A, 0x01AC
+NAME = "Royal Kludge RK-M75"
+REPORT, SIZE = 9, 520
+IDENTITY = bytes((6, 0, 0, 0, 0, 0x1E))  # so meldet sich laut RK genau dieses Modell
+
+SET_PROFILE, SET_COLORS, FRAME, STATUS = 0x04, 0x06, 0x08, 0x0B
+INFO, PROFILE, COLORS = 0x82, 0x84, 0x86
+PROFILE_SIZE, PROFILE_END = 128, b"\x5a\xa5"
+LEDS = 126
+SPARE = 125  # Platz ohne Leuchte
+
+# Stellen im Profil
+SHARED, BRIGHTNESS, SPEED, COLOR, OWN, EFFECT, OWN_GROUP = 5, 6, 7, 8, 9, 10, 11
+WIN_LOCK, ARROWS, SLEEP, PER_EFFECT = 15, 17, 24, 56
+PICTURE = 19
+EFFECTS = [[0, "Aus"], [1, "Dauerlicht"], [2, "Atmen"], [3, "Regenbogen"], [4, "Aufblitzen"], [5, "Regentropfen"], [6, "Regenbogenrad"],
+           [7, "Wellenring"], [8, "Sternenfunkeln"], [9, "Leuchtspur"], [10, "Schlange"], [11, "Neonstrom"], [12, "Tastendruck"],
+           [13, "Sinuswelle"], [14, "Seitenlauf"], [15, "Windmühle"], [16, "Wasserfall"], [17, "Aufblühen"], [PICTURE, "Gespeichertes Bild"]]
+COLOR_NAMES = [[0, "Rot"], [1, "Grün"], [2, "Blau"], [3, "Gelb"], [4, "Pink"], [5, "Türkis"], [6, "Weiß"], [7, "Bunt"]]
+FN = 0x65  # auf der Zeichnung gibt es keine Fn-Taste, sie bekommt die Nummer der Menütaste
+
+# HID-Usage -> Leuchte, Spalte mal sechs plus Reihe
+KEYS = {
+    0x29: 0, **{0x3A + i: 12 + 6 * i for i in range(12)}, 0x4C: 84,
+    0x35: 1, **{0x1E + i: 7 + 6 * i for i in range(10)}, 0x2D: 67, 0x2E: 73, 0x2A: 79, 0x4A: 91,
+    0x2B: 2, **{u: 8 + 6 * i for i, u in enumerate((0x14, 0x1A, 0x08, 0x15, 0x17, 0x1C, 0x18, 0x0C, 0x12, 0x13, 0x2F, 0x30))}, 0x28: 81, 0x4B: 92,
+    0x39: 3, **{u: 9 + 6 * i for i, u in enumerate((0x04, 0x16, 0x07, 0x09, 0x0A, 0x0B, 0x0D, 0x0E, 0x0F, 0x33, 0x34, 0x32))}, 0x4E: 93,
+    0xE1: 4, 0x64: 76, **{u: 10 + 6 * i for i, u in enumerate((0x1D, 0x1B, 0x06, 0x19, 0x05, 0x11, 0x10, 0x36, 0x37, 0x38))}, 0xE5: 82, 0x52: 88,
+    0xE0: 5, 0xE3: 11, 0xE2: 17, 0x2C: 35, 0xE6: 53, FN: 59, 0xE4: 65, 0x50: 83, 0x51: 89, 0x4F: 95,
+}
+# RK nennt für die Reihe über der Leertaste eine zweite Zählung: „<“ steht vorn, alles andere rückt eine Spalte weiter
+SHIFTED = {**KEYS, 0x64: 10, **{u: 16 + 6 * i for i, u in enumerate((0x1D, 0x1B, 0x06, 0x19, 0x05, 0x11, 0x10, 0x36, 0x37, 0x38))}, 0xE5: 76, 0x52: 82}
+
+KEEP = 0.25  # nach etwa einer Sekunde ohne neues Bild zeigt die Tastatur wieder ihr eigenes Licht
+STATUS_EVERY = 2.0  # so oft wie das Programm von RK
+LOOK_EVERY = 5.0
+
+
+def packet(command: int, data: bytes = b"", *, part: int = 0, length: int | None = None) -> bytes:
+    size = len(data) if length is None else length
+    return (bytes((REPORT, command, part, 0, 1, 0)) + size.to_bytes(2, "little") + data).ljust(SIZE, b"\0")
+
+
+def status(volume: int, cpu: int, memory: int, now: datetime) -> bytes:
+    """Werte für das Display. Der Sonntag ist Tag 0."""
+    return packet(STATUS, bytes((volume, cpu, memory)) + now.year.to_bytes(2, "little")
+                  + bytes((now.month, now.day, now.hour, now.minute, now.second, now.isoweekday() % 7, 0, 0, 0)))
+
+
+def volume() -> int:
+    """Lautstärke der Standardausgabe in Prozent, 0 ohne Soundserver"""
+    try:
+        text = subprocess.run(["pactl", "get-sink-volume", "@DEFAULT_SINK@"], capture_output=True, text=True, timeout=2, check=False).stdout
+        return min(100, max((int(word[:-1]) for word in text.split() if word.endswith("%") and word[:-1].isdigit()), default=0))
+    except (OSError, subprocess.TimeoutExpired):
+        return 0
+
+
+class RkM75(Panel):
+    note = ""
+    leds_kind, fps = "keys", 25  # über 33 Bildern je Sekunde wird die Übertragung an einer M75 langsamer statt schneller
+
+    def __init__(self, port, memory: dict, *, sleep: Callable[[float], None] = time.sleep, loudness: Callable[[], int] = volume):
+        super().__init__(port, memory)
+        self._sleep, self._loudness = sleep, loudness
+        self.system = System()
+        self.profile = b""
+        self.version = ""
+        self.colors: dict[int, bytes] = {}  # je Zone
+        self.frame: bytes | None = None  # läuft gerade
+        self.frame_at = self.status_at = self.look_at = -math.inf
+
+    # ---- Lesen und schreiben ----
+
+    def _call(self, action, *args):
+        try:
+            return action(*args)
+        except HidError as error:
+            if error.errno == errno.ENODEV:
+                raise
+            raise PanelError("Die Tastatur hat nicht geantwortet.") from error
+
+    def _read(self, command: int, length: int, part: int = 0) -> bytes:
+        """Nur eine Antwort mit demselben Kopf zählt. Alles andere darf nie zurückgeschrieben werden."""
+        question = packet(command, part=part, length=length)
+        for _ in range(3):
+            self._call(self.port.set_feature, question)
+            self._sleep(0.065)
+            answer = self._call(self.port.get_feature, REPORT, SIZE)
+            if len(answer) >= 8 + length and answer[:8] == question[:8]:
+                return answer[8 : 8 + length]
+        raise PanelError("Die Tastatur hat nicht wie erwartet geantwortet.")
+
+    def _load(self) -> None:
+        data = self._read(PROFILE, PROFILE_SIZE)
+        if data[-2:] != PROFILE_END or data[SHARED] > 1:
+            raise PanelError("Die Einstellungen der Tastatur haben einen unbekannten Aufbau.")
+        self.profile = data
+
+    def _change(self, changes: Callable[[], dict[int, int]]) -> None:
+        """Liest frisch, ersetzt nur die genannten Bytes und prüft, ob die Tastatur sie übernommen hat."""
+        self._load()
+        places = changes()
+        if all(self.profile[place] == value for place, value in places.items()):
+            return
+        data = bytearray(self.profile)
+        for place, value in places.items():
+            data[place] = value
+        self._call(self.port.set_feature, packet(SET_PROFILE, bytes(data)))
+        self._sleep(0.14)
+        self._load()
+        if any(self.profile[place] != value for place, value in places.items()):
+            raise PanelError("Die Tastatur hat den Wert nicht übernommen.")
+
+    def start(self) -> None:
+        info = self._read(INFO, 10, part=1)
+        if info[:6] != IDENTITY:
+            raise PanelError("Diese Tastatur meldet sich nicht als RK-M75 mit ISO-Tasten. DesktopManager stellt hier nichts ein.")
+        self.version = f"{info[8]:02x}.{info[9]:02x}"
+        self._load()
+        self.controls = self._controls()
+
+    def firmware(self) -> str:
+        return self.version
+
+    # ---- Regler ----
+
+    def _effect(self) -> int:
+        return PICTURE if self.profile[OWN] == 1 else self.profile[EFFECT]
+
+    def _slot(self) -> int:
+        return PER_EFFECT + 2 * self.profile[EFFECT]
+
+    def _light(self) -> tuple[int, int, int]:
+        """Helligkeit, Tempo und Farbe des laufenden Effekts"""
+        if self.profile[SHARED]:
+            return self.profile[BRIGHTNESS], self.profile[SPEED], self.profile[COLOR] & 0x0F
+        bright, mixed = self.profile[self._slot() : self._slot() + 2]
+        return bright, mixed >> 4, mixed & 0x0F
+
+    def _set_light(self, what: int, value: int) -> None:
+        def changes() -> dict[int, int]:
+            if not self.profile[EFFECT]:
+                raise ValueError("Das Licht ist aus. Wähle zuerst einen Effekt.")
+            if self.profile[SHARED]:
+                return {(BRIGHTNESS, SPEED, COLOR)[what]: value}
+            _, speed, color = self._light()
+            return {self._slot(): value} if what == 0 else {self._slot() + 1: value << 4 | color if what == 1 else speed << 4 | value}
+
+        self._change(changes)
+
+    def _set_effect(self, value: int) -> None:
+        if value != PICTURE:
+            self._change(lambda: {OWN: 0, EFFECT: value})
+            return
+        if self.colors:
+            picture = self._picture()
+            planes = b"".join(picture[part::3] for part in range(3))  # erst alle Rotwerte, dann Grün, dann Blau
+            if self._read(COLORS, len(planes)) != planes:  # der Speicher hält nicht unbegrenzt viele Schreibvorgänge aus
+                self._call(self.port.set_feature, packet(SET_COLORS, planes))
+                self._sleep(0.16)
+                if self._read(COLORS, len(planes)) != planes:
+                    raise PanelError("Die Tastatur hat das Bild nicht übernommen.")
+        self._change(lambda: {OWN: 1, EFFECT: PICTURE, OWN_GROUP: 0x20})
+
+    def _byte(self, place: int) -> dict:
+        return {"read": lambda: bool(self.profile[place]), "write": lambda v: self._change(lambda: {place: int(v)})}
+
+    def _remember(self, key: str, default) -> dict:
+        return {"read": lambda: self.memory.get(key, default), "write": lambda v: self.memory.update({key: v})}
+
+    def _controls(self) -> list[Control]:
+        light = "Beleuchtung"
+        effects = EFFECTS if self._effect() in dict(EFFECTS) else [*EFFECTS, [self._effect(), f"Effekt {self._effect()}"]]
+        return [
+            Control("effect", "choice", light, "Effekt", self._effect, self._set_effect, options=effects,
+                    hint="„Gespeichertes Bild“ übernimmt das letzte Bild aus dem Lichtstudio in die Tastatur."),
+            Control("tint", "choice", light, "Farbe", lambda: min(7, self._light()[2]), lambda v: self._set_light(2, v), options=COLOR_NAMES,
+                    hint="Regenbogen, Windmühle, Wasserfall und Aufblühen haben feste Farben."),
+            Control("brightness", "range", light, "Helligkeit", lambda: min(20, self._light()[0]), lambda v: self._set_light(0, v), max=20, step=5),
+            Control("speed", "range", light, "Tempo", lambda: min(4, self._light()[1]) + 1, lambda v: self._set_light(1, v - 1), min=1, max=5),
+            Control("row", "choice", light, "Untere Buchstabenreihe", **self._remember("row", 0), options=[[0, "Normal"], [1, "Versetzt"]],
+                    hint="Leuchtet im Lichtstudio in der Reihe Y bis Minus die Nachbartaste, nimm „Versetzt“."),
+            Control("status", "switch", "Display", "Uhrzeit, Lautstärke und Auslastung senden", **self._remember("status", False),
+                    hint="Was davon erscheint, bestimmt die Tastatur."),
+            Control("win_lock", "switch", "Tastatur", "Super-Taste sperren", **self._byte(WIN_LOCK)),
+            Control("arrows", "switch", "Tastatur", "WASD und Pfeiltasten tauschen", **self._byte(ARROWS)),
+            Control("sleep", "range", "Tastatur", "Schlafen nach", lambda: self.profile[SLEEP] // 2, lambda v: self._change(lambda: {SLEEP: 2 * v}),
+                    max=max(60, self.profile[SLEEP] // 2), unit="min", names={"0": "nie"}),
+        ]
+
+    # ---- Licht je Taste ----
+
+    def leds(self) -> list:
+        from .studio import key_leds  # erst hier, studio lädt die Effekte
+
+        places = {zone: (x, y) for zone, x, y in key_leds("75")}
+        places[zone_of(FN)] = (12.5, places[zone_of(0xE4)][1])  # neben der rechten Strg-Taste
+        return [[zone_of(usage), *places[zone_of(usage)]] for usage in KEYS]
+
+    def _picture(self) -> bytes:
+        data = bytearray(3 * LEDS)
+        for usage, led in (SHIFTED if self.memory.get("row") else KEYS).items():
+            data[3 * led : 3 * led + 3] = self.colors.get(zone_of(usage), b"\0\0\0")
+        return bytes(data)
+
+    def draw(self, colors: dict | None) -> None:
+        """Gespeichert wird nichts. Ohne neues Bild kehrt die Tastatur von selbst zu ihrem Licht zurück."""
+        if colors is None:
+            self.frame = None
+            return
+        self.colors |= {zone: bytes(color[:3]) for zone, color in colors.items()}
+        data = bytearray(self._picture())
+        data[3 * SPARE] = 1  # ein ganz schwarzes Bild hält ein Schwestermodell nicht, es flackert
+        self.frame = packet(FRAME, bytes(data))
+        self._show()
+
+    def _show(self) -> None:
+        self.frame_at = time.monotonic()  # auch nach einem Fehler, sonst versucht es die Schleife ohne Pause
+        self._call(self.port.set_feature, self.frame)
+
+    # ---- Von selbst ----
+
+    def due(self) -> float:
+        times = [math.inf]
+        if self.frame:
+            times.append(self.frame_at + KEEP)
+        if self.memory.get("status"):
+            times.append(self.status_at + STATUS_EVERY)
+        if self.watched:
+            times.append(self.look_at + LOOK_EVERY)
+        return min(times)
+
+    def poll(self, timeout: float = 0.1) -> dict:
+        super().poll(timeout)
+        if not self.controls:
+            return {}
+        if self.frame and time.monotonic() >= self.frame_at + KEEP:
+            self._show()
+        if self.memory.get("status") and time.monotonic() >= self.status_at + STATUS_EVERY:
+            self.status_at = time.monotonic()
+            self._call(self.port.set_feature, status(self._loudness(), *self.system.read(), datetime.now()))
+        if self.watched and time.monotonic() >= self.look_at + LOOK_EVERY:  # Effekte wechseln auch mit Fn
+            self.look_at = time.monotonic()
+            before = self.profile
+            self._load()
+            if self.profile != before:
+                return {c.key: c.read() for c in self.controls}
+        return {}
+
+
+def worker_for(manager, node: HidNode) -> PanelWorker | None:
+    if not node.has(feature=REPORT):
+        return None
+    return PanelWorker(manager, node, RkM75, device_id="royalkludge-rk-m75", vendor="royalkludge", kind="keyboard", name=NAME, link="cable")

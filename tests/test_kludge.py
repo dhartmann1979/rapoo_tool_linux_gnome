@@ -1,0 +1,200 @@
+"""Royal Kludge RK-M75: jeder Report gegen eine nachgebaute Tastatur"""
+
+import time
+from datetime import datetime
+
+import pytest
+from test_devices import start, wait  # noqa: F401
+from test_small_brands import try_all
+
+from desktopmanager.core import art, brands, demo, keys, kludge
+from desktopmanager.core.hid import HidError
+from desktopmanager.core.workers import PanelError
+
+BOARD = "royalkludge-rk-m75"
+
+
+def opened(memory=None, **more):
+    port = demo.KludgeSim(**more)
+    panel = kludge.RkM75(port, {} if memory is None else memory, sleep=lambda _: None, loudness=lambda: 42)
+    panel.start()
+    return panel, port
+
+
+def control(panel, key):
+    return next(c for c in panel.controls if c.key == key)
+
+
+def test_alle_regler():
+    panel, port = opened()
+    assert panel.firmware() == "50.06"
+    before = bytes(port.profile)
+    try_all(panel)
+    changed = {i for i, (a, b) in enumerate(zip(before, port.profile, strict=True)) if a != b}
+    assert changed <= {9, 10, 11, 15, 17, 24, *range(56, 96)}  # alles andere bleibt, wie es war
+
+
+def test_helligkeit_tempo_und_farbe_gelten_je_effekt():
+    panel, port = opened()
+    control(panel, "effect").write(3)
+    for key, value in (("brightness", 20), ("speed", 5), ("tint", 2)):
+        control(panel, key).write(value)
+    assert port.profile[62:64] == bytes((20, 0x42)) and port.profile[64:66] == bytes((15, 0x27))
+    control(panel, "effect").write(0)
+    with pytest.raises(ValueError):
+        control(panel, "brightness").write(5)
+    port.profile[5], port.profile[10] = 1, 3  # gemeinsame Werte für alle Effekte
+    control(panel, "speed").write(1)
+    assert port.profile[7] == 0 and port.profile[63] == 0x42
+
+
+def test_gleicher_wert_wird_nicht_noch_einmal_gespeichert():
+    panel, port = opened()
+    control(panel, "effect").write(panel._effect())
+    assert not port.of(kludge.SET_PROFILE)
+
+
+def test_fremde_tastatur_und_seltsame_antworten():
+    port = demo.KludgeSim(identity=bytes((3, 0, 0, 0, 0, 0xA7)))  # die M75 mit ANSI-Tasten
+    panel = kludge.RkM75(port, {}, sleep=lambda _: None)
+    with pytest.raises(PanelError):
+        panel.start()
+    assert [data[1] for data in port.sent] == [kludge.INFO]
+    panel, port = opened()
+    port.stubborn = True
+    with pytest.raises(PanelError, match="nicht übernommen"):
+        control(panel, "win_lock").write(True)
+    port.stubborn, port.mute, port.sent = False, True, []
+    with pytest.raises(PanelError):
+        control(panel, "win_lock").write(True)
+    assert not port.of(kludge.SET_PROFILE)
+    port.mute, port.profile[126] = False, 0
+    with pytest.raises(PanelError, match="unbekannten Aufbau"):
+        control(panel, "win_lock").write(True)
+    assert not port.of(kludge.SET_PROFILE)
+
+
+def test_tastenplan():
+    for table in (kludge.KEYS, kludge.SHIFTED):
+        assert len(table) == len(set(table.values())) == 82 and max(table.values()) == 95
+        assert kludge.SPARE not in table.values()
+    # Stichproben aus der Gerätedatei von RK (Dev/01AC/KB.ini)
+    wanted = {0x29: 0, 0x45: 78, 0x4C: 84, 0x35: 1, 0x2A: 79, 0x4A: 91, 0x14: 8, 0x30: 74, 0x28: 81, 0x4B: 92, 0x04: 9, 0x34: 69, 0x32: 75, 0x4E: 93,
+              0x1D: 10, 0x38: 64, 0x64: 76, 0xE5: 82, 0x52: 88, 0x2C: 35, 0xE6: 53, 0x65: 59, 0xE4: 65, 0x50: 83, 0x51: 89, 0x4F: 95}
+    assert {usage: kludge.KEYS[usage] for usage in wanted} == wanted
+    assert [kludge.SHIFTED[u] for u in (0x64, 0x1D, 0x38, 0xE5, 0x52)] == [10, 16, 70, 76, 82]
+
+
+def test_farbe_je_taste():
+    panel, port = opened()
+    panel.draw({keys.zone_of(0x1D): (1, 2, 3)})
+    panel.draw({keys.zone_of(0x04): (4, 5, 6)})
+    frame = port.sent[-1]
+    assert frame[:8] == bytes.fromhex("0908000001007a01")
+    assert frame[8 + 30 : 8 + 33] == b"\1\2\3" and frame[8 + 27 : 8 + 30] == b"\4\5\6" and sum(frame[8:]) == 22
+    control(panel, "row").write(1)
+    panel.draw({})
+    assert port.sent[-1][8 + 48 : 8 + 51] == b"\1\2\3" and not any(port.sent[-1][8 + 30 : 8 + 33])
+    panel.draw({zone: (0, 0, 0) for zone in panel.colors})
+    assert sum(port.sent[-1][8:]) == 1  # nie ganz schwarz
+    assert not port.of(kludge.SET_COLORS) and not port.of(kludge.SET_PROFILE)
+
+
+def test_bild_bleibt_stehen_bis_es_endet(monkeypatch):
+    panel, port = opened()
+    panel.watched = False
+    now = [100.0]
+    monkeypatch.setattr(kludge.time, "monotonic", lambda: now[0])
+    panel.draw({1: (9, 9, 9)})
+    assert panel.due() == 100.25
+    panel.poll(0)
+    assert len(port.of(kludge.FRAME)) == 1
+    now[0] = 100.3
+    panel.poll(0)
+    assert len(port.of(kludge.FRAME)) == 2
+    panel.draw(None)
+    now[0] = 101
+    panel.poll(0)
+    assert len(port.of(kludge.FRAME)) == 2 and panel.due() == float("inf")
+
+
+def test_bild_in_der_tastatur_speichern():
+    panel, port = opened()
+    control(panel, "effect").write(kludge.PICTURE)
+    assert not port.of(kludge.SET_COLORS) and port.profile[9:12] == bytes((1, 19, 0x20))  # ohne Bild nur umschalten
+    panel.draw({keys.zone_of(0x04): (4, 5, 6)})
+    panel.draw(None)
+    control(panel, "effect").write(kludge.PICTURE)
+    assert (port.colors[9], port.colors[126 + 9], port.colors[252 + 9]) == (4, 5, 6) and sum(port.colors) == 15
+    control(panel, "effect").write(kludge.PICTURE)
+    assert len(port.of(kludge.SET_COLORS)) == 1
+
+
+def test_werte_fuer_das_display(monkeypatch):
+    data = kludge.status(42, 7, 55, datetime(2026, 12, 27, 21, 5, 9))  # ein Sonntag
+    assert data[:8] == bytes.fromhex("090b000001000e00")
+    assert data[8:22] == bytes((42, 7, 55, 0xEA, 7, 12, 27, 21, 5, 9, 0, 0, 0, 0)) and len(data) == 520
+    panel, port = opened()
+    panel.watched = False
+    panel.poll(0)
+    assert not port.of(kludge.STATUS)  # ab Werk aus
+    control(panel, "status").write(True)
+    panel.poll(0)
+    panel.poll(0)
+    assert len(port.of(kludge.STATUS)) == 1 and port.sent[-1][8] == 42
+
+
+def test_lautstaerke(monkeypatch):
+    text = "Volume: front-left: 40000 /  61% / -12.87 dB,   front-right: 41000 /  63% / -12.2 dB\n        balance 0.02\n"
+    monkeypatch.setattr(kludge.subprocess, "run", lambda *_, **__: type("Run", (), {"stdout": text}))
+    assert kludge.volume() == 63
+
+    def missing(*_, **__):
+        raise FileNotFoundError
+
+    monkeypatch.setattr(kludge.subprocess, "run", missing)
+    assert kludge.volume() == 0
+
+
+def test_stecker_gezogen():
+    panel, port = opened()
+
+    def gone(_):
+        raise HidError(19, "weg")
+
+    port.set_feature = gone
+    with pytest.raises(HidError):
+        panel.draw({1: (1, 1, 1)})
+
+
+def test_in_der_app(start):  # noqa: F811
+    assert brands.of(kludge.VID, kludge.PID, "SINO WEALTH Gaming KB") == "royalkludge"
+    assert art.of("royalkludge", "keyboard", kludge.NAME) == "75"
+    port = demo.KludgeSim()
+    manager, state, ready, send = start(*demo.kludge_nodes(port))
+    found = ready(BOARD)
+    assert found["name"] == "Royal Kludge RK-M75" and found["kind"] == "keyboard" and found["firmware"] == "50.06"
+    leds = found["caps"]["leds"]
+    drawn = {key["zone"] for key in keys.boards()["75"]["keys"]}
+    assert leds["kind"] == "keys" and len(leds["list"]) == 82
+    assert {led[0] for led in leds["list"]} - drawn == {keys.zone_of(kludge.FN)}
+    assert len({tuple(led[1:]) for led in leds["list"]}) == 82
+    assert send(BOARD, "effect", 2)["effect"] == 2
+    manager.show_frame(BOARD, {keys.zone_of(0x04): (1, 2, 3)})
+    wait(lambda: len(port.of(kludge.FRAME)) > 2)  # hält sich von selbst
+    assert send(BOARD, "speed", 5)["speed"] == 5
+    manager.show_frame(BOARD, None)
+    time.sleep(0.2)
+    count = len(port.of(kludge.FRAME))
+    time.sleep(0.5)
+    assert len(port.of(kludge.FRAME)) == count
+    port.profile[10] = 6  # mit Fn an der Tastatur umgestellt
+    manager.watched, manager.watched_at = BOARD, time.monotonic()
+    wait(lambda: state(BOARD)["settings"]["effect"] == 6, 8)
+
+
+def test_falsche_tastatur_in_der_app(start):  # noqa: F811
+    port = demo.KludgeSim(identity=bytes(6))
+    _, state, _, _ = start(*demo.kludge_nodes(port))
+    found = wait(lambda: (s := state(BOARD)) and s["error"] and s)
+    assert not found["configurable"] and "RK-M75" in found["error"]

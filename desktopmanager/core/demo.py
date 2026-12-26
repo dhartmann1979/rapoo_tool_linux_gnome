@@ -20,6 +20,7 @@ from . import (
     headsets,
     hidpp,
     hxsj,
+    kludge,
     nari,
     onboard,
     razer,
@@ -954,6 +955,46 @@ class RoccatSim(SimPort):
         self.inbox.append(bytes(answer))
 
 
+class KludgeSim(SimPort):
+    """Eine RK-M75: Profil und Farben je Taste, Bilder ohne Speichern. ``mute``: antwortet nur mit einem Status."""
+
+    def __init__(self, identity: bytes = kludge.IDENTITY):
+        super().__init__()
+        self.identity = identity
+        self.mute = self.stubborn = False
+        self.sent: list[bytes] = []
+        self.answer = b""
+        self.colors = bytes(3 * kludge.LEDS)
+        # Anfang wie an einer echten M75 ausgelesen, siehe docs/PROTOKOLLE.md
+        self.profile = bytearray.fromhex("0003030100001304 0b000f200100").ljust(128, b"\0")
+        for effect in range(20):
+            self.profile[56 + 2 * effect : 58 + 2 * effect] = bytes((15, 0x27))
+        self.profile[24] = 20
+        self.profile[-2:] = kludge.PROFILE_END
+
+    def set_feature(self, data: bytes) -> None:
+        assert len(data) == kludge.SIZE and data[0] == kludge.REPORT and data[4:6] == b"\1\0"
+        self.sent.append(data)
+        command, length = data[1], int.from_bytes(data[6:8], "little")
+        found = {kludge.INFO: self.identity + bytes((0, 0, 0x50, 0x06)), kludge.PROFILE: bytes(self.profile), kludge.COLORS: self.colors}
+        if command in found:
+            assert length == len(found[command])
+            self.answer = bytes((9, command & 0x7F, 6)).ljust(kludge.SIZE, b"\0") if self.mute else (data[:8] + found[command]).ljust(kludge.SIZE, b"\0")
+        elif command == kludge.SET_PROFILE and not self.stubborn:
+            assert length == 128 and data[134:136] == kludge.PROFILE_END
+            self.profile = bytearray(data[8:136])
+        elif command == kludge.SET_COLORS:
+            assert length == 378
+            self.colors = data[8:386]
+
+    def get_feature(self, report: int, length: int) -> bytes:
+        assert (report, length) == (kludge.REPORT, kludge.SIZE)
+        return self.answer
+
+    def of(self, command: int) -> list[bytes]:
+        return [data for data in self.sent if data[1] == command]
+
+
 class SimLight(SimPort):
     def __init__(self) -> None:
         super().__init__()
@@ -1418,6 +1459,13 @@ def roccat_nodes(port: RoccatSim, vid: int, pid: int, path: str = "/dev/demo11")
         nodes.append(SimNode(path + "b", 3, vid, pid, port.model.name, f"{path}/input{port.model.led_interface}",
                              collections=(Collection(0xFF00, 1, frozenset({0}), frozenset({0})),), port=port.light))
     return nodes
+
+
+def kludge_nodes(port: KludgeSim, path: str = "/dev/demo18") -> list[SimNode]:
+    name = "SINO WEALTH Gaming KB"
+    return [SimNode(path, 3, kludge.VID, kludge.PID, name, f"{path}/input0", collections=(Collection(1, 6, frozenset({0}), frozenset({0})),), port=SimPort()),
+            SimNode(path + "b", 3, kludge.VID, kludge.PID, name, f"{path}/input1",
+                    collections=(Collection(1, 6, frozenset({1})), Collection(0xFF02, 1, features=frozenset({kludge.REPORT}))), port=port)]
 
 
 def corsair_node(port: CorsairSim, pid: int, path: str = "/dev/demo11") -> SimNode:
